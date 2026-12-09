@@ -118,7 +118,8 @@ const INOV = [
   { id: 'I-023', d: '2026-11-22', t: 'Běh: VO2max a odhad časů na 5 / 10 km a půlmaraton',
     co: 'Uvidíš, jak se ti vyvíjí kondice a na jaký čas bys teď zhruba zaběhl 5 km, 10 km a půlmaraton — jako cíl i jako kontrola, že trénink funguje.',
     jak: 'Garmin už u každého běhu posílá odhad VO2max (máme ho v aktivitách). Trénink → Běh ukáže trend za 6 měsíců (průměr posledních 30 dní jako Runalyze) a z něj orientační časy závodů podle Danielsových tabulek. Bez vyplňování, bez nového Apps Scriptu.',
-    vypl: 0, zdroj: 'Runalyze — VO2max (tvar = průměr odhadů za 30 dní, odhad času závodu); Oura VO2 max z GPS tréninků (TechCrunch 20.10.2026)', url: 'https://runalyze.com/help/article/vo2max', st: 'navrh' },
+    vypl: 0, zdroj: 'Runalyze — VO2max (tvar = průměr odhadů za 30 dní, odhad času závodu); Oura VO2 max z GPS tréninků (TechCrunch 20.10.2026)', url: 'https://runalyze.com/help/article/vo2max', st: 'zavedeno', done: '2026-12-09',
+    why: 'Trénink → Běh → karta „Kondice a odhad časů“ (vo2Of / vo2Html / raceT v src/beh.js): Ø VO2max z běhů za 30 dní, změna proti předchozím 2 měsícům, křivka po měsících za 6 měsíců, odhad času a tempa na 5 km, 10 km a půlmaraton podle vzorců Daniels a Gilbert (řešení půlením). Bez nového Apps Scriptu. Test t_dashboard (2×)', pavel: '' },
   { id: 'I-024', d: '2026-11-22', t: 'Kardio úsilí za týden',
     co: 'Jedno číslo za týden pro všechny sporty (běh, kolo, veslo, SkiErg): jak moc jsi zatížil srdce — a jestli tím kondici udržuješ, buduješ, nebo jsi na hraně.',
     jak: 'Z každé aktivity: minuty × o kolik byl průměrný tep nad tvou klidovou TF. Týdenní součet proti tvým posledním 4–6 týdnům → Lehký / Udržuje / Buduje / Na hraně (podobně jako Oura Cardio Effort). Karta v Tréninku, bez vyplňování.',
@@ -126,7 +127,8 @@ const INOV = [
   { id: 'I-025', d: '2026-11-22', t: 'Potřeba spánku podle tréninku a dluhu',
     co: 'Večer uvidíš, kolik spánku dnes potřebuješ — víc po tvrdém tréninku nebo když máš spánkový dluh, míň po klidném dni. Spánkový dluh (I-009) pak počítá se skutečnou potřebou, ne s pevným číslem.',
     jak: 'K tvé základní potřebě spánku přičte pár desítek minut po dni s vysokou zátěží (Garmin) a část dluhu za 14 nocí. Ukáže se v kartě Ideální čas usínání. Bez vyplňování, bez nového Apps Scriptu.',
-    vypl: 0, zdroj: 'Wahoo My Readiness s daty Oura — potřeba spánku z intenzity tréninku a nahromaděného dluhu (tisková zpráva 17.11.2026, bez vzorců)', url: 'https://bicycleretailer.com/announcements/2026/11/17/wahoo-launches-my-readiness-readiness-state-understands-your-training', st: 'navrh' },
+    vypl: 0, zdroj: 'Wahoo My Readiness s daty Oura — potřeba spánku z intenzity tréninku a nahromaděného dluhu (tisková zpráva 17.11.2026, bez vzorců)', url: 'https://bicycleretailer.com/announcements/2026/11/17/wahoo-launches-my-readiness-readiness-state-understands-your-training', st: 'zavedeno', done: '2026-12-09',
+    why: 'Dnes → karta „Ideální čas usínání“, řádek „Dnes potřebuješ zhruba …“ (needTonight / needLine v src/app.js): základ potřeby (z Nastavení nebo z nocí se skóre ≥ 80) + přídavek za dnešní zátěž z Garminu proti tvému obvyklému dni s tréninkem za 28 dní (≥ 1× +15 min, ≥ 1,5× +30 min) + splátka čtvrtiny spánkového dluhu (nejvýš 45 min), celkem nejvýš +75 min. Velikost přídavků je náš orientační odhad (zdroj vzorce nezveřejňuje). Spánkový dluh (I-009) dál počítá se základní potřebou. Bez nového Apps Scriptu. Test t_dashboard', pavel: '' },
 ];
 // Vyřešené podněty Pavla: { id podnětu: { done: 'RRRR-MM-DD', why: 'co bylo uděláno' } }
 const INOV_POD_DONE = {};

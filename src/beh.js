@@ -162,6 +162,35 @@ function otherSection() {
     [['Max TF', a.hrx ? a.hrx + ' bpm' : '—'], ['TE aerobní', a.te != null ? fmt(a.te, 1) : '—'], ['Typ v Garminu', esc(a.k || '—')]], OTH_T[a.k] || a.k || '')) : '<div class="card empty">Zatím žádné další aktivity.</div>';
   bindList();
 }
+// ── VO2max a odhad časů závodů (I-023) ── Daniels & Gilbert 1979: VO2(v) = −4,60 + 0,182258 v + 0,000104 v² (v m/min),
+// udržitelný podíl VO2max za t min = 0,8 + 0,1894393 e^(−0,012778 t) + 0,2989558 e^(−0,1932605 t). Čas závodu = řešení půlením. Orientační.
+const vdotOf = (m, tMin) => { const v = m / tMin; return (-4.60 + 0.182258 * v + 0.000104 * v * v) / (0.8 + 0.1894393 * Math.exp(-0.012778 * tMin) + 0.2989558 * Math.exp(-0.1932605 * tMin)); };
+function raceT(vo2, m) { if (!(vo2 > 20 && vo2 < 90)) return null; let lo = m / 500, hi = m / 50; for (let i = 0; i < 60; i++) { const t = (lo + hi) / 2; if (vdotOf(m, t) > vo2) lo = t; else hi = t; } return (lo + hi) / 2 * 60; }
+const raceF = s => { if (s == null) return '—'; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+const RACES = [['5 km', 5000], ['10 km', 10000], ['Půlmaraton', 21097.5]];
+function vo2Of(ref) {
+  ref = ref || TODAY();
+  const R = runsAll().filter(r => r.vo2 != null && r.d <= ref && r.d > addD(ref, -180)); if (!R.length) return null;
+  const win = (a, b) => R.filter(r => r.d > addD(ref, -b) && r.d <= addD(ref, -a)).map(r => +r.vo2);
+  const n30 = win(0, 30), p60 = win(30, 90), last = R[0];
+  const now = n30.length ? avg(n30) : +last.vo2, prev = p60.length >= 2 ? avg(p60) : null;
+  const mon = {}; R.forEach(r => { const k = r.d.slice(0, 7); (mon[k] = mon[k] || []).push(+r.vo2); });
+  const ser = Object.keys(mon).sort().map(k => ({ m: k, v: avg(mon[k]), n: mon[k].length }));
+  return { now, n: n30.length, prev, ch: prev != null && n30.length ? now - prev : null, last: last.d, ser, races: RACES.map(([l, m]) => ({ l, m, s: raceT(now, m) })) };
+}
+function vo2Html() {
+  const V = vo2Of(); if (!V) return '';
+  const lo = Math.min(...V.ser.map(x => x.v)) - 1, hi = Math.max(...V.ser.map(x => x.v)) + 1, W = 240, H = 56;
+  const pts = V.ser.map((x, i) => [V.ser.length > 1 ? 6 + i * (W - 12) / (V.ser.length - 1) : W / 2, H - 6 - (x.v - lo) / (hi - lo || 1) * (H - 12)]);
+  const svg = V.ser.length >= 2 ? `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:100%" aria-hidden="true"><polyline fill="none" stroke="${tok('--blue')}" stroke-width="2" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>${pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.5" fill="${tok('--blue')}"/>`).join('')}</svg>
+    <div class="xs muted">${V.ser.map(x => +x.m.slice(5) + '/' + x.m.slice(2, 4) + ' ' + fmt(x.v, 1)).join(' · ')}</div>` : '';
+  const chT = V.ch == null ? 'málo běhů pro srovnání' : Math.abs(V.ch) < 0.5 ? 'stabilní proti předchozím 2 měsícům' : `${sgn(V.ch, 1)} proti předchozím 2 měsícům`;
+  return `<div class="card" id="bvo2"><div class="card-h"><div class="card-t">Kondice a odhad časů</div><span class="card-s">VO2max z běhů · 6 měsíců</span></div>
+    <div class="grid g-2"><div><div class="kpi-v">${fmt(V.now, 1)}<small> ml/kg/min</small></div>
+      <div class="kpi-s">${V.n ? `Ø ${V.n} ${V.n === 1 ? 'běhu' : 'běhů'} za 30 dní` : `poslední běh ${dShort(V.last)} (za 30 dní žádný s odhadem)`} · ${chT}</div>${svg}</div>
+    <div><table class="race-tbl"><tr><th>Závod</th><th>Odhad času</th><th>Tempo</th></tr>${V.races.map(r => `<tr><td>${r.l}</td><td><b>${raceF(r.s)}</b></td><td>${paceF(r.s != null ? r.s / (r.m / 1000) : null)} /km</td></tr>`).join('')}</table></div></div>
+    <div class="xs muted" style="margin-top:var(--sp-2)">Orientační odhad z VO2max, který Garmin počítá u běhů, podle vzorců Daniels a Gilbert. Platí pro rovinu, dobré podmínky a vzdálenost, na kterou máš natrénováno — u půlmaratonu bez dlouhých běhů bývá skutečný čas pomalejší.</div></div>`;
+}
 // ── Běh ──
 function runSection() {
   const runs = runsAll(), tw = mondayOf(TODAY());
@@ -186,6 +215,7 @@ function runSection() {
     ${tile('Efektivita', effNow.length ? fmt(avg(effNow), 2) : '—', 'm / tep', effCh == null ? 'málo běhů pro srovnání' : `${sgn(effCh, 1)} % proti předchozím 4 týdnům`)}
     ${tile('VO2max', fmt((runs.find(r => r.vo2 != null) || {}).vo2, 0), '', 'poslední hodnota z běhu')}
   </div>
+  ${vo2Html()}
   <div class="grid g-2">
     <div class="card"><div class="card-h"><div class="card-t">Kilometry po týdnech</div><span class="card-s">16 týdnů</span></div><div class="chart-box chart-sm"><canvas id="bkm"></canvas></div></div>
     <div class="card"><div class="card-h"><div class="card-t">Efektivita (rychlost ÷ TF)</div><span class="card-s">vyšší = rychleji při stejné tepovce</span></div><div class="chart-box chart-sm"><canvas id="beff"></canvas></div>

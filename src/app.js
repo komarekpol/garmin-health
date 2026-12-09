@@ -588,6 +588,18 @@ function sleepNeed() {
   for (let i = 0; i < 90; i++) { const x = BYD[addD(ref, -i)]; if (x && num(x.sh) != null && num(x.sc) >= 80) g.push(num(x.sh)); }
   return { h: g.length >= 10 ? Math.max(7, Math.min(9, avg(g))) : 8, auto: true, n: g.length };
 }
+// ── Potřeba spánku dnes (I-025, princip Wahoo My Readiness / Oura — vzorce nezveřejňují, čísla jsou náš orientační odhad):
+// základ (sleepNeed) + zátěž dneška z Garminu (Σ zátěže aktivit proti tvému Ø dne s tréninkem za 28 dní: ≥ 1,5× +30 min, ≥ 1× +15 min)
+// + splátka dluhu (čtvrtina dluhu za 14 nocí, nejvýš 45 min); celkem nejvýš +75 min. ──
+function needTonight() {
+  const ref = TODAY(), N = sleepNeed(), x = BYD[ref], load = x && x.a ? x.a.reduce((s, a) => s + (num(a.l) || 0), 0) : 0, b = [];
+  for (let i = 1; i <= 28; i++) { const y = BYD[addD(ref, -i)], l = y && y.a ? y.a.reduce((s, a) => s + (num(a.l) || 0), 0) : 0; if (l > 0) b.push(l); }
+  const base = b.length >= 4 ? avg(b) : null, ratio = base && load > 0 ? load / base : null;
+  const tr = ratio == null ? 0 : ratio >= 1.5 ? 30 : ratio >= 1 ? 15 : 0;
+  const dref = (DATA && DATA.date) || ref, d = debtAt(dref, N.h), db = d == null ? 0 : Math.min(45, Math.round(d * 60 / 4 / 5) * 5);
+  const add = Math.min(75, tr + db);
+  return { base: N.h, auto: N.auto, load, ratio, tr, db, add, h: N.h + add / 60, debt: d };
+}
 function debtAt(ref, need) {
   let dv = 0, w = 0, n = 0;
   for (let i = 0; i < 14; i++) { const x = BYD[addD(ref, -i)], h = x ? num(x.sh) : null; if (h == null) continue; const wi = (14 - i) / 7.5; dv += wi * (need - h); w += wi; n++; }
@@ -641,12 +653,18 @@ function bedOf() {
   const inW = all.filter(x => x.b >= lo && x.b <= hi), outW = all.filter(x => x.b < lo || x.b > hi), last7 = all.filter(x => x.d > addD(ref, -7));
   return { n: all.length, lo, hi, scIn: inW.length >= 3 ? avg(inW.map(x => x.sc)) : null, scOut: outW.length >= 3 ? avg(outW.map(x => x.sc)) : null, b7: last7.length ? avg(last7.map(x => x.b)) : null };
 }
+function needLine() {
+  const n = needTonight(); if (!n) return '';
+  const why = [n.tr ? 'trénink dnes +' + n.tr + ' min' : '', n.db ? 'splátka dluhu +' + n.db + ' min' : ''].filter(Boolean).join(', ');
+  return `<div class="sm t2" id="need-tn" style="margin:var(--sp-2) 0"><b>Dnes potřebuješ zhruba ${hm(n.h)} spánku</b> — ${n.add ? 'základ ' + hm(n.base) + ', ' + why + '.' : 'tvůj základ, bez přídavku (lehký den a dluh v normě).'}</div>`;
+}
 function bedHtml() {
   const r = bedOf(); if (!r.n) return '';
   if (r.lo == null) return `<div class="card bed"><div class="card-h"><div class="card-t">Ideální čas usínání</div>${pill('sbírám data', 'ok')}</div><div class="sm t2">Okno se ukáže po 14 nocích s časem usnutí (zatím ${r.n}).</div></div>`;
   const vs = r.b7 == null ? '' : r.b7 > r.hi ? 'Posledních 7 nocí usínáš později (Ø ' + clk(r.b7) + ').' : r.b7 < r.lo ? 'Posledních 7 nocí usínáš dřív (Ø ' + clk(r.b7) + ').' : 'Posledních 7 nocí jsi v okně (Ø ' + clk(r.b7) + ').';
   return `<div class="card bed"><div class="card-h"><div class="card-t">Ideální čas usínání</div>${pill(r.b7 != null && r.b7 >= r.lo && r.b7 <= r.hi ? 'v okně' : 'mimo okno', r.b7 != null && r.b7 >= r.lo && r.b7 <= r.hi ? 'good' : 'amber')}</div>
     <div class="kpi-v">${clk(r.lo)}–${clk(r.hi)}</div><div class="sm t2" style="margin:var(--sp-2) 0">${esc(vs)}${r.scIn != null && r.scOut != null ? ' Skóre spánku v okně Ø ' + fmt(r.scIn) + ', mimo Ø ' + fmt(r.scOut) + '.' : ''}</div>
+    ${needLine()}
     <div class="xs muted">Z tvých nejlepších nocí za 60 dní (${r.n} nocí s časem usnutí). Princip Oura Bedtime Guidance, orientační.</div></div>`;
 }
 
