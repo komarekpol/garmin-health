@@ -281,6 +281,9 @@ function inboxApply_(j, x) {
     if (m.h && (!t.h || m.h < t.h)) t.h = m.h; if (m.w && String(t.w || '').indexOf(m.w) < 0) t.w = ((t.w ? t.w + ' · ' : '') + m.w).slice(0, 200);
     if (m.it && m.it.length) t.it = (t.it || []).concat(m.it); }); day.m = out; })();
   if (x.kg != null) { const kg = Number(x.kg); if (!isFinite(kg) || kg < 30 || kg > 250) throw new Error('nesmyslná váha ' + x.kg); day.kg = Math.round(kg * 10) / 10; }
+  // voda (16.12.2026): wa = nastaví ml za den, wadd = přičte (např. 500 = půl litru); den.wa v ml, 0 = smazat
+  if (x.wa != null || x.wadd != null) { const v = x.wa != null ? Number(x.wa) : (Number(day.wa) || 0) + Number(x.wadd);
+    if (!isFinite(v) || v < 0 || v > 10000) throw new Error('nesmyslné množství vody ' + (x.wa != null ? x.wa : x.wadd)); if (v > 0) day.wa = Math.round(v); else delete day.wa; }
   if (x.bf != null) { const bf = Number(x.bf); if (!isFinite(bf) || bf < 3 || bf > 60) throw new Error('nesmyslný tělesný tuk ' + x.bf); day.bf = Math.round(bf * 10) / 10; }
   (x.sup || []).forEach(v => { const k = id(v); if (k && day.sup.indexOf(k) < 0) day.sup.push(k); });
   if (x.sq && typeof x.sq === 'object') { day.sq = day.sq || {};   // množství doplňků jen pro ten den (text ≤ 20 znaků)

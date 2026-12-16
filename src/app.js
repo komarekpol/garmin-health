@@ -271,7 +271,7 @@ function mealsCollapse(j) { const out = [];
     if (m.w && !(t.w || '').includes(m.w)) t.w = ((t.w ? t.w + ' · ' : '') + m.w).slice(0, 200);
     if ((m.it || []).length) t.it = (t.it || []).concat(m.it); });
   j.m = out; return j; }
-function jEmpty(j) { return !Object.keys(j.t || {}).some(k => j.t[k] > 0) && !(j.m || []).some(mealHas) && !(j.sup || []).length && !(j.sx || []).length && !(j.tx || []).length && !(j.mx || []).length && !Object.keys(j.sq || {}).length && !(j.n || '').trim() && j.kg == null && j.bf == null && j.pc == null; }
+function jEmpty(j) { return !Object.keys(j.t || {}).some(k => j.t[k] > 0) && !(j.m || []).some(mealHas) && !(j.sup || []).length && !(j.sx || []).length && !(j.tx || []).length && !(j.mx || []).length && !Object.keys(j.sq || {}).length && !(j.n || '').trim() && j.kg == null && j.bf == null && !(j.wa > 0) && j.pc == null; }
 const jSaveT = {};
 function jPut(d, j) {
   // úklid: nulové štítky a prázdná jídla pryč
@@ -755,6 +755,25 @@ function energyHtml() {
 }
 
 // ── Dnes ──
+// ── Dechová chvilka 6 dechů za minutu (I-021, Steffen 2017: ~6/min, 15 min) — vodič nádech 5 s / výdech 5 s, po skončení zápis štítku Dechová cvičení ──
+function breathHtml() {
+  const R = stressCumOf(), why = R && R.hi >= 8 ? 'Stres posledních dní je nad tvým obvyklým — ' : '';
+  return `<div class="card" id="dbreath"><div class="card-h"><div class="card-t">Dechová chvilka</div><span class="card-s">6 dechů za minutu</span></div>
+    <div class="sm t2">${why}Pomalé dýchání (nádech 5 s, výdech 5 s) zklidní nervový systém. Vyber délku:</div>
+    <div class="chips" style="margin-top:var(--sp-2)">${[5, 10, 15].map(m => `<button type="button" class="chip" data-breath="${m}">${m} min</button>`).join('')}</div></div>`;
+}
+let BR_T = null;
+function breathStart(min) {
+  const ov = document.createElement('div'); ov.id = 'brov'; ov.className = 'brov';
+  ov.innerHTML = `<div class="brc" id="brc"></div><div class="brl" id="brl">Nádech</div><div class="brt" id="brt"></div><button class="btn" id="brx">Ukončit</button>`;
+  document.body.appendChild(ov); const t0 = Date.now(), dur = min * 60000;
+  const end = done => { clearInterval(BR_T); BR_T = null; ov.remove(); if (done) { const d = TODAY(), j = jEdit(d); j.t = j.t || {}; j.t.dech = 1; jPut(d, j); toast('Hotovo — zapsáno do Deníku: Dechová cvičení'); } };
+  $('brx').onclick = () => end(Date.now() - t0 >= 60000);
+  const tick = () => { const e = Date.now() - t0; if (e >= dur) { end(true); return; } const ph = Math.floor(e / 5000) % 2, f = (e % 5000) / 5000;
+    $('brc').style.transform = 'scale(' + (ph ? 1 - 0.5 * f : 0.5 + 0.5 * f).toFixed(3) + ')'; $('brl').textContent = ph ? 'Výdech' : 'Nádech';
+    const r = Math.ceil((dur - e) / 1000); $('brt').textContent = Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0'); };
+  tick(); BR_T = setInterval(tick, 50);
+}
 function renderDnes() {
   const h = DATA.hrv || {}, d = DATA.daily || {}, sl = DATA.sleep_latest || {}, f = DATA.fitness || {}, a = DATA.last_activity || {};
   const R = readinessOf(), sc = R.score;
@@ -790,6 +809,7 @@ function renderDnes() {
   ${debtHtml() || bedHtml() ? `<div class="grid g-2">${debtHtml()}${bedHtml()}</div>` : ''}
   ${energyHtml()}
   ${regHtml() || stressCumHtml() ? `<div class="grid g-2">${regHtml()}${stressCumHtml()}</div>` : ''}
+  ${breathHtml()}
   <div class="grid g-hero">
     <div class="card"><div class="hero">${ring(sc, rcol)}<div style="min-width:0;flex:1">
       <div class="lbl">${R.est ? 'Připravenost (odhad)' : 'Training Readiness'}</div>
@@ -825,6 +845,7 @@ function renderDnes() {
   bindChips($('quick-y'), jy);
   bindChips($('quick'), jt);
   bindPc($('p-dnes'), jt, renderDnes);
+  $('p-dnes').querySelectorAll('[data-breath]').forEach(b => b.onclick = () => breathStart(+b.dataset.breath));
   document.querySelectorAll('#p-dnes [data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
 }
 

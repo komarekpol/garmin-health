@@ -300,6 +300,8 @@ ok('e-mail o vypršení klíče 1× týdně', G.mails.filter(m => /vyprší za/.
   G.folder.createFile('garmin-denik-vstup 2026-10-30 1801.json', JSON.stringify({ v: 1, items: [{ d: Y, m: [{ s: 'sn', h: '06:30', w: 'doplněk', it: [{ f: 'ovesna_kase', g: 100 }] }, { s: 'sv', h: '10:00', w: '', it: [{ f: 'ovesna_kase', g: 50 }] }, { s: 'sv', h: '11:00', w: '', it: [{ f: 'ovesna_kase', g: 40 }] }] }] }));
   const g3b = JSON.parse(G.env.ghGet('k1')), mm = g3b.journal.days[Y].m, sn = mm.filter(x => x.s === 'sn');
   ok('schránka: snídaně jen jednou — druhý zápis se sloučil (čas 06:30, 2 položky, poznámka)', sn.length === 1 && sn[0].h === '06:30' && sn[0].it.length === 2 && sn[0].w === 'doplněk' && mm.filter(x => x.s === 'sv').length === 2, JSON.stringify(mm));
+  G.folder.createFile('garmin-denik-vstup 2026-10-30 1801a.json', JSON.stringify({ items: [{ d: Y, wa: 500 }, { d: Y, wadd: 250 }] }));
+  ok('schránka: voda wa nastaví a wadd přičte ml', JSON.parse(G.env.ghGet('k1')).journal.days[Y].wa === 750);
   // pravidelný doplněk (I-007): reg se uloží do cfg, nevalidní od data schránku shodí do CHYBA
   G.folder.createFile('garmin-denik-vstup 2026-10-30 1802.json', JSON.stringify({ items: [{ d: Y, newSup: [{ id: 'd3', l: 'Vitamín D3', reg: { from: Y, h: '10:00, 14:00' } }] }] }));
   g3 = JSON.parse(G.env.ghGet('k1'));

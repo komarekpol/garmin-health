@@ -49,6 +49,50 @@ function chartBase() {
 const kpiT = (l, v, u, sub) => `<div class="card kpi"><div class="kpi-top"><span class="lbl">${l}</span></div><div class="kpi-v">${v}<small>${u}</small></div><div class="kpi-s">${sub}</div></div>`;
 const weeks = n => { const tw = mondayOf(TODAY()), ws = []; for (let i = n - 1; i >= 0; i--) ws.push(addD(tw, -7 * i)); return ws; };
 // ── záložka Trénink: souhrn týdenní zátěže všech sportů + přepínač sportu ──
+// ── Kardio úsilí (I-024, princip Oura Cardio Effort): minuty × (Ø tep aktivity − klidová TF dne), posledních 7 dní proti Ø týdne ze 35 dní před tím ──
+const rhrAt = d => { for (let i = 0; i < 7; i++) { const x = BYD[addD(d, -i)]; if (x && x.rhr > 0) return x.rhr; } return null; };
+const cardPts = a => { const r = rhrAt(a.d); return a.hr && a.s && r ? a.s / 60 * Math.max(0, a.hr - r) / 10 : 0; };
+function cardioOf(ref) {
+  ref = ref || TODAY(); const A = actsAll(), sum = (a, b) => A.filter(x => x.d > addD(ref, -b) && x.d <= addD(ref, -a)).reduce((q, x) => q + cardPts(x), 0);
+  const now = sum(0, 7), base = sum(7, 42) / 5, wk = [];
+  for (let i = 7; i >= 0; i--) wk.push(sum(i * 7, i * 7 + 7));
+  if (!(base > 0)) return { now, base: null, wk, st: null };
+  const r = now / base, st = r < 0.8 ? ['Lehký týden', 'méně než obvykle — kondice se drží, ale neroste'] : r <= 1.1 ? ['Udržuje', 'jako tvůj obvyklý týden'] : r <= 1.5 ? ['Buduje', 'víc než obvykle — kondice roste, hlídej regeneraci'] : ['Na hraně', 'o víc než polovinu nad obvyklým týdnem — zvaž lehčí dny'];
+  return { now, base, r, wk, st };
+}
+function cardioHtml() {
+  const C = cardioOf(); if (!C.now && !C.base) return '';
+  const mx = Math.max(...C.wk, 1);
+  return `<div class="card" id="tcardio"><div class="card-h"><div class="card-t">Kardio úsilí za 7 dní</div><span class="card-s">všechny sporty · tep nad klidovou TF</span></div>
+    <div class="kpi-v">${fmt(C.now)}${C.st ? ` <span class="pill ${C.r > 1.5 ? 'pill-crit' : C.r > 1.1 ? 'pill-amber' : 'pill-info'}">${C.st[0]}</span>` : ''}</div>
+    <div class="kpi-s">${C.base ? `Ø týden předtím ${fmt(C.base)} (5 týdnů) · ${C.st[1]}` : 'málo dat pro srovnání'}</div>
+    <div class="cwk" aria-hidden="true">${C.wk.map((v, i) => `<i style="height:${Math.max(2, Math.round(v / mx * 40))}px;opacity:${i === C.wk.length - 1 ? 1 : 0.45}"></i>`).join('')}</div>
+    <div class="xs muted">Body = minuty × (Ø tep − klidová TF) / 10. Poslední sloupec = posledních 7 dní, před ním 7 týdnů. Orientační.</div></div>`;
+}
+// ── Doba zotavení po tvrdém tréninku (I-020, Altini / HRV4Training): po dni se zátěží ≥ 100 nebo TE ≥ 3,5 počítá rána,
+// než se HRV vrátí na Ø 7 rán před tréninkem a klidová TF ≤ Ø + 1; další tvrdý trénink v okně = vynecháno; nejvýš 5 rán ──
+function hardRecOf() {
+  const A = actsAll(), hard = {}; A.forEach(a => { if ((a.l || 0) >= 100 || (a.te || 0) >= 3.5) hard[a.d] = 1; });
+  const out = [];
+  Object.keys(hard).sort().forEach(d => {
+    const pre = []; for (let i = 1; i <= 7; i++) { const x = BYD[addD(d, -i)]; if (x && x.hrv > 0 && x.rhr > 0) pre.push(x); }
+    if (pre.length < 4) return; const bh = avg(pre.map(x => x.hrv)), br = avg(pre.map(x => x.rhr));
+    for (let k = 1; k <= 5; k++) { const dd = addD(d, k); if (k > 1 && hard[addD(d, k - 1)]) return; const x = BYD[dd]; if (!x || !(x.hrv > 0) || !(x.rhr > 0)) return;
+      if (x.hrv >= bh && x.rhr <= br + 1) { out.push({ d, n: k }); return; } }
+    if (BYD[addD(d, 5)]) out.push({ d, n: 6 });
+  });
+  return out.filter(o => o.d >= addD(TODAY(), -180));
+}
+function hardRecHtml() {
+  const R = hardRecOf(); if (R.length < 3) return R.length ? `<div class="card" id="trecov"><div class="card-h"><div class="card-t">Zotavení po tvrdém tréninku</div></div><div class="muted sm">Zatím ${R.length} tvrdé tréninky s kompletními daty — číslo ukážu od 3.</div></div>` : '';
+  const ns = R.map(o => o.n).sort((a, b) => a - b), med = ns[Math.floor(ns.length / 2)], last = R[R.length - 1];
+  const dist = [1, 2, 3, 4, 5, 6].map(k => ns.filter(n => n === k).length);
+  return `<div class="card" id="trecov"><div class="card-h"><div class="card-t">Zotavení po tvrdém tréninku</div><span class="card-s">${R.length} tréninků · 6 měsíců</span></div>
+    <div class="kpi-v">${med >= 6 ? 'víc než 5' : med}<small> ${med === 1 ? 'ráno' : med < 5 ? 'rána' : 'rán'}</small></div>
+    <div class="kpi-s">obvykle (medián), než se HRV vrátí na úroveň před tréninkem a klidová TF do normálu · naposledy ${dShort(last.d)}: ${last.n >= 6 ? 'víc než 5 rán' : last.n + ' ' + (last.n === 1 ? 'ráno' : last.n < 5 ? 'rána' : 'rán')}</div>
+    <div class="chips" style="margin-top:var(--sp-2)">${dist.map((c, i) => c ? `<span class="chip">${i === 5 ? '6+' : i + 1} ${i === 0 ? 'ráno' : 'rána'}<small class="muted">${c}×</small></span>` : '').join('')}</div>
+    <div class="xs muted" style="margin-top:var(--sp-2)">Tvrdý = zátěž Garmin ≥ 100 nebo aerobní TE ≥ 3,5. Další kvalitní trénink plánuj zhruba po této době. Orientační.</div></div>`;
+}
 function renderBeh() {
   CHT.forEach(c => { try { c.destroy(); } catch (e) {} }); CHT = []; if (CHB) { CHB.destroy(); CHB = null; } if (CHE) { CHE.destroy(); CHE = null; }
   const sp = UI.sport || 'run', met = UI.tmet2 || 'min', all = actsAll(), cnt = {}; all.forEach(a => { const k = sportOf(a); cnt[k] = (cnt[k] || 0) + 1; });
@@ -57,6 +101,7 @@ function renderBeh() {
   <div class="card"><div class="card-h"><div class="card-t">Týdenní zátěž všech sportů</div><div class="seg" id="tmet2"><button data-v="min" class="${met === 'min' ? 'on' : ''}">Minuty</button><button data-v="load" class="${met === 'load' ? 'on' : ''}">Zátěž</button></div></div>
     <div class="chart-box chart-sm"><canvas id="tsum"></canvas></div>
     <div class="legend">${SPORTS.map(([k, l, c]) => `<span><i style="background:${tok(c)}"></i>${l}</span>`).join('')}</div></div>
+  <div class="grid g-2">${cardioHtml()}${hardRecHtml()}</div>
   <div class="seg seg-scroll" id="tsport" style="margin:var(--sp-4) 0">${SPORTS.map(([k, l]) => `<button data-v="${k}" class="${k === sp ? 'on' : ''}">${l}<small class="muted"> ${cnt[k] || 0}</small></button>`).join('')}</div>
   <div id="tbody"></div>`;
   $('tsport').querySelectorAll('button').forEach(b => b.onclick = () => { UI.sport = b.dataset.v; UI.runN = 20; renderBeh(); });
@@ -162,6 +207,29 @@ function otherSection() {
     [['Max TF', a.hrx ? a.hrx + ' bpm' : '—'], ['TE aerobní', a.te != null ? fmt(a.te, 1) : '—'], ['Typ v Garminu', esc(a.k || '—')]], OTH_T[a.k] || a.k || '')) : '<div class="card empty">Zatím žádné další aktivity.</div>';
   bindList();
 }
+// ── Běh na týden dopředu (I-022): dny, kdy obvykle běháš (≥ 3 z posledních 8 týdnů), dnešek podle runAdvice,
+// jeden kvalitní trénink v týdnu jen když je regenerace dobrá a zátěž 7 / 28 ≤ 1,3; po něm lehké dny podle tvé doby zotavení (I-020) ──
+const DOW7 = ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'];
+function weekPlanOf() {
+  const t = TODAY(), runs = runsAll().filter(r => r.d > addD(t, -56)), cnt = [0, 0, 0, 0, 0, 0, 0];
+  runs.forEach(r => { cnt[new Date(r.d + 'T12:00').getDay()]++; });
+  const rd = cnt.map(c => c >= 3), A = runAdvice(), L = loadRatio(), rec = hardRecOf(), ns = rec.map(o => o.n).sort((a, b) => a - b), gap = ns.length >= 3 ? Math.min(5, ns[Math.floor(ns.length / 2)]) : 2;
+  const canQ = A.k === 'good' && !(L.r != null && L.r > 1.3); let qDay = -1, last = -99;
+  const out = [];
+  for (let i = 0; i < 7; i++) { const d = addD(t, i), w = new Date(d + 'T12:00').getDay();
+    if (i === 0) { out.push({ d, w, k: A.k === 'crit' ? 'off' : A.h === 'Můžeš přitlačit' ? 'q' : 'easy', t: A.h, today: 1 }); if (out[0].k === 'q') { qDay = 0; last = 0; } continue; }
+    if (!rd[w]) { out.push({ d, w, k: 'off', t: 'Volno' }); continue; }
+    if (canQ && qDay < 0 && i - last > gap && i >= 2) { qDay = i; last = i; out.push({ d, w, k: 'q', t: 'Kvalitní trénink' }); continue; }
+    out.push({ d, w, k: 'easy', t: i - last <= gap ? 'Lehký běh (zotavení)' : 'Lehký běh' }); }
+  return { days: out, rd, gap, canQ, n: runs.length };
+}
+function planHtml() {
+  const P = weekPlanOf(); if (P.n < 4) return '';
+  const col = { q: 'pill-amber', easy: 'pill-info', off: '' };
+  return `<div class="card" id="bplan"><div class="card-h"><div class="card-t">Týden dopředu</div><span class="card-s">podle regenerace a tvých běžeckých dní</span></div>
+    <div class="wplan">${P.days.map(x => `<div class="wp-d${x.today ? ' on' : ''}"><div class="lbl">${DOW7[x.w]} ${esc(dShort(x.d))}</div><span class="pill ${col[x.k]}">${x.k === 'q' ? 'Kvalita' : x.k === 'easy' ? 'Lehce' : 'Volno'}</span><div class="xs muted">${esc(x.t)}</div></div>`).join('')}</div>
+    <div class="xs muted" style="margin-top:var(--sp-2)">${P.canQ ? 'Kvalitní trénink je v plánu, po něm ' + P.gap + ' ' + (P.gap === 1 ? 'den' : 'dny') + ' lehce (tvá doba zotavení).' : 'Kvalitní trénink zatím ne — regenerace nebo zátěž to nedovolí; plán se každý den přepočítá.'} Běžecké dny = kdy jsi za 8 týdnů běžel aspoň 3×. Orientační.</div></div>`;
+}
 // ── VO2max a odhad časů závodů (I-023) ── Daniels & Gilbert 1979: VO2(v) = −4,60 + 0,182258 v + 0,000104 v² (v m/min),
 // udržitelný podíl VO2max za t min = 0,8 + 0,1894393 e^(−0,012778 t) + 0,2989558 e^(−0,1932605 t). Čas závodu = řešení půlením. Orientační.
 const vdotOf = (m, tMin) => { const v = m / tMin; return (-4.60 + 0.182258 * v + 0.000104 * v * v) / (0.8 + 0.1894393 * Math.exp(-0.012778 * tMin) + 0.2989558 * Math.exp(-0.1932605 * tMin)); };
@@ -215,6 +283,7 @@ function runSection() {
     ${tile('Efektivita', effNow.length ? fmt(avg(effNow), 2) : '—', 'm / tep', effCh == null ? 'málo běhů pro srovnání' : `${sgn(effCh, 1)} % proti předchozím 4 týdnům`)}
     ${tile('VO2max', fmt((runs.find(r => r.vo2 != null) || {}).vo2, 0), '', 'poslední hodnota z běhu')}
   </div>
+  ${planHtml()}
   ${vo2Html()}
   <div class="grid g-2">
     <div class="card"><div class="card-h"><div class="card-t">Kilometry po týdnech</div><span class="card-s">16 týdnů</span></div><div class="chart-box chart-sm"><canvas id="bkm"></canvas></div></div>

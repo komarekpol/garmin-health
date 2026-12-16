@@ -107,9 +107,10 @@ function renderJidlo() {
     <div class="row-add" style="margin-top:var(--sp-3)"><input id="fsearch" list="fdl" placeholder="Hledat v databázi…" autocomplete="off"><button class="btn" id="fadd">Přidat</button></div>
     <datalist id="fdl">${Object.keys(JR.food || {}).map(id => `<option value="${esc(JR.food[id].l)}">`).join('')}</datalist>
     <div class="fmeals" id="fmeals">${meals}</div></div>
+  ${waterHtml(d, j)}
   ${foodDbHtml(use)}
   <div class="card"><div class="card-h"><div class="card-t">Denní cíle</div><span class="card-s">prázdné = bez cíle</span></div>
-    <div class="goals">${NUT.map(([k, l, u]) => `<label><span class="lbl">${l}</span><input type="number" min="0" step="1" data-goal="${k}" value="${G[k] || ''}" placeholder="${u}"></label>`).join('')}</div>
+    <div class="goals">${NUT.map(([k, l, u]) => `<label><span class="lbl">${l}</span><input type="number" min="0" step="1" data-goal="${k}" value="${G[k] || ''}" placeholder="${u}"></label>`).join('')}<label><span class="lbl">Voda</span><input type="number" min="0" step="100" data-goal="w" value="${G.w || ''}" placeholder="ml (výchozí 2 500)"></label></div>
     <div class="xs muted" style="margin-top:var(--sp-2)">Orientační — cíle nastavuješ ty${lk ? `; při ${fmt(lk.kg, 1)} kg je 1,6 g bílkovin / kg ≈ ${fmt(Math.round(lk.kg * 1.6))} g` : ''}.</div></div>`;
   bindJidlo(d);
   $('p-jidlo').querySelectorAll('[data-enter]').forEach(b => b.onclick = () => { UI.fmeal = b.dataset.enter; $('ftgt').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === UI.fmeal));
@@ -124,6 +125,18 @@ function mealBlock(m, i) {
   return `<div class="fmeal" data-i="${i}"><div class="fmeal-h"><select aria-label="Jídlo">${MEAL_S.map(([k, l]) => `<option value="${k}"${m.s === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
     <input type="time" value="${esc(m.h || '')}" aria-label="Čas"><input class="fmeal-w" type="text" value="${esc(m.w || '')}" placeholder="poznámka (volitelně)" aria-label="Poznámka k jídlu">
     <span class="fit-k">${mk ? kc(mk) + ' kcal' : ''}</span>${(m.it || []).length ? (m.r ? '<span class="xs muted" title="Doplněno z pravidelného jídla">⟳</span>' : `<button class="btn btn-ghost" data-rep="${i}" title="Každý pracovní den doplnit samo">Opakovat Po–Pá</button>`) : ''}<button class="btn btn-ghost" data-rmm="${i}" aria-label="Odebrat jídlo">✕</button></div>${items}</div>`;
+}
+// ── Voda (16.12.2026, Pavel: „do jídla přidej vodu“): den.wa = ml za den; cíl cfg.goal.w (výchozí 2 500 ml, dá se změnit) ──
+const WA_DEF = 2500, WA_ADD = [[150, 'hrnek'], [250, 'sklenice'], [500, 'láhev']];
+const waGoal = () => (goals() || {}).w || WA_DEF;
+function waterHtml(d, j) {
+  const v = +(j && j.wa) || 0, g = waGoal(), pct = Math.min(100, Math.round(v / g * 100)), w7 = [];
+  for (let i = 1; i <= 7; i++) { const x = jDay(addD(d, -i)); if (x && x.wa > 0) w7.push(+x.wa); }
+  return `<div class="card" id="fwater"><div class="card-h"><div class="card-t">Voda</div><span class="card-s">cíl ${fmt(g / 1000, 1)} l${w7.length ? ' · Ø ' + fmt(avg(w7) / 1000, 1) + ' l za ' + w7.length + ' ' + (w7.length === 1 ? 'den' : w7.length < 5 ? 'dny' : 'dní') : ''}</span></div>
+    <div class="kpi-v" id="fwv">${fmt(v / 1000, 2)}<small> l</small> <span class="sm muted">${pct} % cíle</span></div>
+    <div class="bar" style="margin:var(--sp-2) 0"><i style="width:${pct}%;background:${tok('--blue')}"></i></div>
+    <div class="chips">${WA_ADD.map(([ml, l]) => `<button type="button" class="chip" data-wa="${ml}">+ ${ml} ml<small class="muted">${l}</small></button>`).join('')}<button type="button" class="chip" data-wa="-250" ${v > 0 ? '' : 'disabled'}>− 250 ml</button></div>
+    <div class="xs muted" style="margin-top:var(--sp-2)">Jen voda a neslazené nápoje — kávu a alkohol počítají štítky v Deníku. Z chatu stačí říct „vypil jsem půl litru vody“.</div></div>`;
 }
 function foodDbHtml(use) {
   const q = (UI.fq || '').toLowerCase(), ids = Object.keys(JR.food || {}).filter(id => !q || JR.food[id].l.toLowerCase().includes(q))
@@ -180,6 +193,8 @@ function bindJidlo(d) {
     if (e.target.value === '') delete jj.kg; else if (v >= 30 && v <= 250) jj.kg = Math.round(v * 10) / 10; else { toast('Váha mimo rozsah 30–250 kg'); return; }
     jPut(d, jj); });
   // cíle
+  P.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => { const jj = jEdit(d), v = Math.max(0, Math.min(10000, (+jj.wa || 0) + (+b.dataset.wa)));
+    if (v > 0) jj.wa = v; else delete jj.wa; jPut(d, jj); renderJidlo(); });
   P.querySelectorAll('[data-goal]').forEach(i => i.addEventListener('change', () => { const g = Object.assign({}, goals()), v = Math.round(+i.value);
     if (i.value === '' || !(v > 0)) delete g[i.dataset.goal]; else g[i.dataset.goal] = v; JR.cfg.goal = g; jCfgSave(); renderJidlo(); }));
   // databáze
