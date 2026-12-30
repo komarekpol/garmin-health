@@ -352,6 +352,8 @@ function factors() {
   const ND = {}; Object.keys(JR.days).forEach(d => { const n = nutDay(d); if (n) ND[d] = n; });
   const nds = Object.values(ND), q = (k, p) => { const v = nds.map(x => x[k]).sort((a, b) => a - b); return v.length ? v[Math.min(v.length - 1, Math.floor(v.length * p))] : null; };
   const G = goals(), kHi = q('k', .75), kLo = q('k', .25), pLo = G.p ? G.p * .8 : q('p', .25);
+  // I-026 voda: jen dny se zápisem vody (jinak null); málo = pod 1,5 l
+  F.push({ id: 'n:wlo', l: 'Málo vody (< 1,5 l)', g: 'Jídlo', src: 'jídlo', f: d => { const j = jDay(d); return j && j.wa > 0 ? (j.wa < 1500 ? 1 : 0) : null; } });
   const nF = (id, l, fn) => F.push({ id: id, l: l, g: 'Jídlo', src: 'jídlo', f: d => ND[d] ? (fn(ND[d], d) ? 1 : 0) : null });
   if (nds.length) {
     nF('n:khi', `Hodně kalorií (≥ ${fmt(Math.round(kHi))} kcal)`, n => n.k >= kHi);
@@ -1199,6 +1201,7 @@ function renderNast() {
 }
 
 // ══════════ START ══════════
+window.addEventListener('load', () => { window.__GH_BOOTED__ = 1; });
 (async function init() {
   navInit();
   $('syncBtn').addEventListener('click', doSync);

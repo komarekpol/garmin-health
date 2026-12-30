@@ -5,7 +5,7 @@ const NUT = [['k', 'Kalorie', 'kcal', 0], ['p', 'Bílkoviny', 'g', 0], ['f', 'Tu
 const MEAL_BY_H = h => h < 10 ? 'sn' : h < 15 ? 'ob' : h < 18 ? 'sv' : 've';
 const nowHM = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
 const foodOf = id => (JR.food || {})[id] || null;
-const itemNut = it => { const f = foodOf(it.f); if (!f) return null; const q = (+it.g || 0) / 100; return { k: (f.k || 0) * q, p: (f.p || 0) * q, f: (f.f || 0) * q, c: (f.c || 0) * q }; };
+const itemNut = it => { if (it && it.q) return { k: +it.q.k || 0, p: +it.q.p || 0, f: +it.q.f || 0, c: +it.q.c || 0 }; const f = foodOf(it.f); if (!f) return null; const q = (+it.g || 0) / 100; return { k: (f.k || 0) * q, p: (f.p || 0) * q, f: (f.f || 0) * q, c: (f.c || 0) * q }; };
 // součty dne z položek databáze (null = ten den žádné položky — Vlivy ho pak nepočítají)
 function nutDay(d) {
   const j = JR.days[d]; if (!j || !(j.m || []).some(m => (m.it || []).length)) return null;
@@ -19,7 +19,7 @@ function nutDay(d) {
 const goals = () => (JR.cfg && JR.cfg.goal) || {};
 function foodUse(days) {
   const u = {}, from = addD(TODAY(), -(days || 120));
-  Object.keys(JR.days).forEach(d => { if (d < from) return; (JR.days[d].m || []).forEach(m => (m.it || []).forEach(it => { u[it.f] = (u[it.f] || 0) + 1; })); });
+  Object.keys(JR.days).forEach(d => { if (d < from) return; (JR.days[d].m || []).forEach(m => (m.it || []).forEach(it => { if (it.f) u[it.f] = (u[it.f] || 0) + 1; })); });
   return u;
 }
 const bfOf = d => { const j = JR.days[d]; return j && j.bf != null ? +j.bf : null; };
@@ -52,7 +52,7 @@ function nutLine(d) {
 function recentMeals(d, n) {
   const out = [], seen = new Set();
   for (let i = 1; i <= 14 && out.length < n; i++) { const dd = addD(d, -i), j = jDay(dd); if (!j) continue;
-    (j.m || []).forEach(m => { if (m.r || !(m.it || []).length || out.length >= n) return; const key = m.it.map(x => x.f + ':' + x.g).sort().join('|'); if (seen.has(key)) return; seen.add(key);
+    (j.m || []).forEach(m => { if (m.r || !(m.it || []).length || out.length >= n) return; if (m.it.some(x => x.q)) return; const key = m.it.map(x => x.f + ':' + x.g).sort().join('|'); if (seen.has(key)) return; seen.add(key);
       out.push({ d: dd, m: m, k: m.it.reduce((a, it) => { const v = itemNut(it); return a + (v ? v.k : 0); }, 0) }); }); }
   return out;
 }
@@ -104,7 +104,7 @@ function renderJidlo() {
   const minis = NUT.slice(1).map(([k, l, u]) => { const v = N ? N[k] : null, gl = G[k] || null, pct = v != null && gl ? v / gl * 100 : 0, low = k === 'p' && gl && v != null && d < TODAY() && v < gl * 0.8;
     return `<div class="nt jd-mini">${jdRing(pct, 58, 6, tok(k === 'p' ? '--blue' : k === 'c' ? '--teal' : '--purple'), `<text x="29" y="33" text-anchor="middle" font-size="12" fill="${tok('--text2')}">${gl ? fmt(Math.round(pct)) + ' %' : '—'}</text>`)}
       <div class="lbl">${l}</div><b>${v == null ? '—' : fmt(Math.round(v))} ${u}</b><small class="muted">${gl ? 'z ' + fmt(gl) + ' ' + u : 'cíl nenastaven'}</small>${low ? pill('málo', 'amber') : ''}</div>`; }).join('')
-    + (() => { const wv = +(j.wa || 0), wg = waGoal(); return `<div class="nt jd-mini">${jdRing(wv / wg * 100, 58, 6, tok('--blue'), `<text x="29" y="33" text-anchor="middle" font-size="12" fill="${tok('--text2')}">${fmt(Math.round(Math.min(999, wv / wg * 100)))} %</text>`)}<div class="lbl">Voda</div><b>${fmt(wv / 1000, 1)} l</b><small class="muted">z ${fmt(wg / 1000, 1)} l</small></div>`; })();
+    + (() => { const wv = +(j.wa || 0), wg = waGoal(d); return `<div class="nt jd-mini">${jdRing(wv / wg * 100, 58, 6, tok('--blue'), `<text x="29" y="33" text-anchor="middle" font-size="12" fill="${tok('--text2')}">${fmt(Math.round(Math.min(999, wv / wg * 100)))} %</text>`)}<div class="lbl">Voda</div><b>${fmt(wv / 1000, 1)} l</b><small class="muted">z ${fmt(wg / 1000, 1)} l</small></div>`; })();
   // Jídla dne: snídaně, oběd, večeře vždy a v tomto pořadí (chybějící = prázdný řádek se zeleným +), pak svačiny; index bloku zůstává z dat dne
   const ents = j.m.map((m, i) => ({ m: m, i: i })), kindL = k => (MEAL_S.find(x => x[0] === k) || [0, k])[1];
   const meals = ['sn', 'ob', 've'].map(k => { const e = ents.filter(x => x.m.s === k);
@@ -114,6 +114,7 @@ function renderJidlo() {
   const rep = recentMeals(d, 6);
   const lk = lastKg(), k7 = (() => { const v = kgSeries(7).filter(v => v != null); return v.length ? avg(v) : null; })();
   const k30 = (() => { const a = kgSeries(37).slice(0, 7).filter(v => v != null); return a.length && k7 != null ? k7 - avg(a) : null; })();
+  const yd = jDay(addD(d, -1)), yMeals = yd ? (yd.m || []).filter(m => !m.r && (m.it || []).length).length : 0;
   const tab = UI.ftab || 'top', nFav = jdFav().filter(id => foodOf(id)).length;
   $('p-jidlo').innerHTML = `
   <div class="page-head"><div><div class="page-t">Jídlo</div><div class="page-s">Jídelníček z tvé databáze jídel. Nadiktuj Claudovi v chatu, co jsi jedl — doplní to sem.</div></div>
@@ -144,6 +145,11 @@ function renderJidlo() {
   <div class="card jd-add" id="fadder"><div class="card-h"><div class="card-t">Zapsat potravinu</div><span class="card-s">do: ${esc(kindL(tgt))}</span></div>
     <div class="seg" id="ftgt">${MEAL_S.map(([k, l]) => `<button data-v="${k}" class="${k === tgt ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="row-add" style="margin-top:var(--sp-3)"><input id="fsearch" type="search" placeholder="Hledat potraviny…" autocomplete="off" value="${esc(UI.fsq || '')}"><button class="btn" id="fadd">Přidat</button></div>
+    <div class="jd-tools"><button type="button" class="btn btn-ghost" id="fqk">+ Jen kalorie</button><button type="button" class="btn btn-ghost" id="fbar">Čárový kód</button>${yMeals ? `<button type="button" class="btn btn-ghost" id="fcopy">Jako včera (${yMeals})</button>` : ''}</div>
+    ${UI.fqk ? `<div class="fform" id="fqkf"><div class="fform-g"><label><span class="lbl">Co (volitelně)</span><input type="text" id="fqkl" maxlength="40" placeholder="např. koláč v práci"></label>${NUT.map(([k, l, u]) => `<label><span class="lbl">${l} (${u})</span><input type="number" min="0" step="1" inputmode="numeric" data-fqk="${k}"></label>`).join('')}</div>
+      <div class="fform-a"><button class="btn btn-primary" id="fqksave">Zapsat</button><button class="btn btn-ghost" id="fqkx">Zrušit</button></div><div class="xs muted">Pro jídlo, které nechceš zakládat do databáze. Součty dne i Vlivy ho počítají.</div></div>` : ''}
+    ${UI.fbar ? `<div class="fform" id="fbarf"><div class="row-add"><input id="fean" inputmode="numeric" placeholder="číslo pod čárovým kódem (EAN)" autocomplete="off"><button class="btn btn-primary" id="feango">Najít</button><button class="btn btn-ghost" id="fbarx">Zrušit</button></div>
+      <div class="xs muted">Hodnoty z Open Food Facts (veřejná databáze výrobků) se předvyplní do nového jídla — před uložením je zkontroluj podle etikety.</div></div>` : ''}
     <div class="jd-tabs" id="ftabs">${[['top', 'Nejčastější'], ['fav', 'Oblíbené' + (nFav ? ' ' + nFav : '')], ['all', 'Moje jídla ' + Object.keys(JR.food || {}).length]].map(([k, l]) => `<button type="button" data-ftab="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="jd-list" id="fquick">${jdListHtml(use)}</div>
     ${jdPickHtml(d, tgt)}
@@ -154,6 +160,7 @@ function renderJidlo() {
     <div class="goals">${NUT.map(([k, l, u]) => `<label><span class="lbl">${l}</span><input type="number" min="0" step="1" data-goal="${k}" value="${G[k] || ''}" placeholder="${u}"></label>`).join('')}<label><span class="lbl">Voda</span><input type="number" min="0" step="100" data-goal="w" value="${G.w || ''}" placeholder="ml (výchozí 2 500)"></label></div>
     <div class="xs muted" style="margin-top:var(--sp-2)">Orientační — cíle nastavuješ ty${lk ? `; při ${fmt(lk.kg, 1)} kg je 1,6 g bílkovin / kg ≈ ${fmt(Math.round(lk.kg * 1.6))} g` : ''}.</div></div>`;
   bindJidlo(d);
+  jdToolsBind(d);
   const toAdder = () => { const el = $('fadder'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   $('p-jidlo').querySelectorAll('[data-enter]').forEach(b => b.onclick = () => { UI.fmeal = b.dataset.enter; renderJidlo(); toAdder(); const el = $('fsearch'); if (el && window.innerWidth > 760) el.focus(); });
   $('fa-food').onclick = () => { toAdder(); const el = $('fsearch'); if (el && window.innerWidth > 760) el.focus(); };
@@ -176,6 +183,37 @@ function renderJidlo() {
       if (g < 1 || g > 3000) { toast('Množství 1–3 000 g'); return; } const id = UI.fsel; UI.fsel = null; UI.fsa = null; UI.fsu = null; jdAdd(d, id, g, $('fsm').value); };
   }
 }
+// I-028: čárový kód → Open Food Facts (veřejná databáze, licence ODbL; hodnoty na 100 g) → předvyplněný formulář nového jídla
+async function offLookup(ean) {
+  ean = String(ean || '').replace(/\D/g, ''); if (ean.length < 8 || ean.length > 14) throw new Error('čárový kód má mít 8–14 číslic');
+  const r = await fetch('https://world.openfoodfacts.org/api/v2/product/' + ean + '.json?fields=product_name,product_name_cs,brands,nutriments,serving_quantity,quantity');
+  if (!r.ok) throw new Error('Open Food Facts neodpověděl (' + r.status + ')');
+  const j = await r.json(); if (!j || j.status !== 1 || !j.product) throw new Error('výrobek ' + ean + ' v Open Food Facts není');
+  const p = j.product, n = p.nutriments || {}, n1 = v => v == null || v === '' || !isFinite(+v) ? null : Math.round(+v * 10) / 10;
+  const kcal = n['energy-kcal_100g'] != null ? +n['energy-kcal_100g'] : n.energy_100g != null ? +n.energy_100g / 4.184 : null;
+  return { l: [p.product_name_cs || p.product_name, p.brands && String(p.brands).split(',')[0]].filter(Boolean).join(' ').slice(0, 60) || 'Výrobek ' + ean,
+    por: n1(p.serving_quantity) || 100, porL: p.quantity ? 'balení ' + String(p.quantity).slice(0, 20) : '', k: kcal == null ? null : Math.round(kcal),
+    p: n1(n.proteins_100g), f: n1(n.fat_100g), c: n1(n.carbohydrates_100g), src: 'https://world.openfoodfacts.org/product/' + ean };
+}
+function jdToolsBind(d) {
+  const P = $('p-jidlo'), kind = () => UI.fmeal || MEAL_BY_H(new Date().getHours());
+  $('fqk').onclick = () => { UI.fqk = !UI.fqk; UI.fbar = false; renderJidlo(); const el = $('fqkl'); if (el) el.focus(); };
+  $('fbar').onclick = () => { UI.fbar = !UI.fbar; UI.fqk = false; renderJidlo(); const el = $('fean'); if (el) el.focus(); };
+  if ($('fqksave')) { $('fqkx').onclick = () => { UI.fqk = false; renderJidlo(); };
+    $('fqksave').onclick = () => { const q = {}; P.querySelectorAll('[data-fqk]').forEach(i => { const v = Math.round(+i.value); if (i.value !== '' && v >= 0 && v <= 5000) q[i.dataset.fqk] = v; });
+      if (!(q.k > 0)) { toast('Zadej aspoň kalorie'); return; } const l = $('fqkl').value.trim().slice(0, 40), jj = jEdit(d), s = kind();
+      let m = jj.m.filter(x => x.s === s).pop(); if (!m) { m = { s: s, h: d === TODAY() ? nowHM() : '', w: '' }; jj.m.push(m); }
+      (m.it = m.it || []).push(Object.assign({ q: q }, l ? { l: l } : {})); UI.fqk = false; jPut(d, jj); renderJidlo(); toast('Zapsáno ' + q.k + ' kcal'); }; }
+  if ($('feango')) { const look = async ean => { try { const o = await offLookup(ean), id = foodIdOf(o.l); UI.fbar = false;
+        if (foodOf(id)) { jdAdd(d, id, null, null); return; }
+        UI.fed = '+'; UI.fpre = o; renderJidlo(); const el = $('fdb'); if (el) el.scrollIntoView({ block: 'start' }); toast('Nalezeno: ' + o.l + ' — zkontroluj a ulož'); }
+      catch (er) { toast('Čárový kód: ' + (er.message || er)); } };
+    $('feango').onclick = () => look($('fean').value); $('fean').addEventListener('keydown', e => { if (e.key === 'Enter') look(e.target.value); });
+    $('fbarx').onclick = () => { UI.fbar = false; renderJidlo(); }; }
+  if ($('fcopy')) $('fcopy').onclick = () => { const y = jDay(addD(d, -1)); if (!y) return; const jj = jEdit(d); let n = 0;
+    (y.m || []).forEach(m => { if (m.r || !(m.it || []).length) return; n++; jj.m.push({ s: m.s, h: m.h || '', w: m.w || '', it: m.it.map(x => Object.assign({}, x)) }); });
+    jPut(d, jj); renderJidlo(); toast('Zkopírováno ze včerejška: ' + n + (n === 1 ? ' jídlo' : n < 5 ? ' jídla' : ' jídel')); };
+}
 // přidání položky do jídla dne (výchozí porce, nebo gramy z náhledu); snídaně / oběd / večeře jen jednou za den
 function jdAdd(d, id, g, kind) {
   const f = foodOf(id); if (!f) return; const jj = jEdit(d), s = kind || UI.fmeal || MEAL_BY_H(new Date().getHours());
@@ -186,6 +224,8 @@ function jdAdd(d, id, g, kind) {
 }
 function mealBlock(m, i) {
   const items = (m.it || []).map((it, k) => { const f = foodOf(it.f), v = itemNut(it);
+    if (it.q) return `<div class="fit" data-k="${k}"><span class="fit-n">${esc(it.l || 'Jen kalorie')} <small class="muted">rychlý zápis</small></span><span></span><span></span>
+      <span class="fit-k">${kc(v.k)} kcal</span><button class="btn btn-ghost" data-rmi="${k}" aria-label="Odebrat položku">✕</button></div>`;
     return `<div class="fit" data-k="${k}"><span class="fit-n">${f ? esc(f.l) : '<i class="muted">neznámé jídlo</i>'}</span>
       <input type="number" min="1" max="3000" step="1" inputmode="numeric" value="${it.g}" aria-label="Gramy"><span class="xs muted">g</span>
       <span class="fit-k">${v ? kc(v.k) + ' kcal' : '—'}</span><button class="btn btn-ghost" data-rmi="${k}" aria-label="Odebrat položku">✕</button></div>`; }).join('');
@@ -196,11 +236,14 @@ function mealBlock(m, i) {
 }
 // ── Voda (16.12.2026, Pavel: „do jídla přidej vodu“): den.wa = ml za den; cíl cfg.goal.w (výchozí 2 500 ml, dá se změnit) ──
 const WA_DEF = 2500, WA_ADD = [[150, 'hrnek'], [250, 'sklenice'], [500, 'láhev']];
-const waGoal = () => (goals() || {}).w || WA_DEF;
+const waBase = () => (goals() || {}).w || WA_DEF;
+// I-027 cíl vody podle tréninku: + 0,5 l za každou hodinu aktivity z Garminu (střed doporučení ACSM 0,4–0,8 l / h, Sawka 2007); bez otužování, po 50 ml, nejvýš + 2 l
+const waExtra = d => { const x = BYD[d || TODAY()], min = x && x.a ? x.a.reduce((q, a) => q + (sportOf(a) !== 'otuz' && (a.l || 0) >= 20 ? (a.s || 0) / 60 : 0), 0) : 0; return Math.min(2000, Math.round(min / 60 * 500 / 50) * 50); };
+const waGoal = d => waBase() + waExtra(d);
 function waterHtml(d, j) {
-  const v = +(j && j.wa) || 0, g = waGoal(), pct = Math.min(100, Math.round(v / g * 100)), w7 = [];
+  const v = +(j && j.wa) || 0, g = waGoal(d), wx = waExtra(d), pct = Math.min(100, Math.round(v / g * 100)), w7 = [];
   for (let i = 1; i <= 7; i++) { const x = jDay(addD(d, -i)); if (x && x.wa > 0) w7.push(+x.wa); }
-  return `<div class="card" id="fwater"><div class="card-h"><div class="card-t">Voda</div><span class="card-s">cíl ${fmt(g / 1000, 1)} l${w7.length ? ' · Ø ' + fmt(avg(w7) / 1000, 1) + ' l za ' + w7.length + ' ' + (w7.length === 1 ? 'den' : w7.length < 5 ? 'dny' : 'dní') : ''}</span></div>
+  return `<div class="card" id="fwater"><div class="card-h"><div class="card-t">Voda</div><span class="card-s">cíl ${fmt(g / 1000, 1)} l${wx ? ' (dnes navíc +' + fmt(wx / 1000, 2) + ' l za trénink)' : ''}${w7.length ? ' · Ø ' + fmt(avg(w7) / 1000, 1) + ' l za ' + w7.length + ' ' + (w7.length === 1 ? 'den' : w7.length < 5 ? 'dny' : 'dní') : ''}</span></div>
     <div class="kpi-v" id="fwv">${fmt(v / 1000, 2)}<small> l</small> <span class="sm muted">${pct} % cíle</span></div>
     <div class="bar" style="margin:var(--sp-2) 0"><i style="width:${pct}%;background:${tok('--blue')}"></i></div>
     <div class="jd-glasses">${Array.from({ length: Math.max(10, Math.ceil(g / 250)) }, (_, i) => `<button type="button" class="jd-gl${(i + 1) * 250 <= v ? ' on' : ''}" data-wg="${i + 1}" aria-label="${(i + 1) * 250} ml"><i></i></button>`).join('')}</div>
@@ -211,7 +254,7 @@ function foodDbHtml(use) {
   const q = (UI.fq || '').toLowerCase(), ids = Object.keys(JR.food || {}).filter(id => !q || JR.food[id].l.toLowerCase().includes(q))
     .sort((a, b) => (use[b] || 0) - (use[a] || 0) || (JR.food[a].l > JR.food[b].l ? 1 : -1));
   const ed = UI.fed;
-  const form = ed ? foodForm(ed === '+' ? { l: UI.fnew || '', por: 100 } : JR.food[ed] || {}, ed) : '';
+  const form = ed ? foodForm(ed === '+' ? (UI.fpre || { l: UI.fnew || '', por: 100 }) : JR.food[ed] || {}, ed) : '';
   return `<div class="card" id="fdb"><div class="card-h"><div class="card-t">Databáze jídel <span class="muted">${Object.keys(JR.food || {}).length}</span></div><button class="btn" id="fnew">+ Nové jídlo</button></div>
     ${form}<div class="row-add"><input id="fq" placeholder="Filtrovat…" value="${esc(UI.fq || '')}" autocomplete="off"></div>
     ${ids.length ? `<div class="tbl-wrap"><table data-nogrid><thead><tr><th>Jídlo</th><th>Porce</th><th>kcal / 100 g</th><th>B</th><th>T</th><th>S</th><th>Použito</th><th></th></tr></thead><tbody>
@@ -250,7 +293,7 @@ function bindJidlo(d) {
     jPut(d, jj); renderJidlo(); });
   M.addEventListener('click', e => { const b = e.target.closest('[data-rmi],[data-rmm],[data-rep]'); if (!b) return; const mb = b.closest('.fmeal'), i = +mb.dataset.i, jj = jEdit(d);
     if (b.dataset.rep != null) { const m = jj.m[i]; if (!m || !(m.it || []).length) return; const id = 'm' + Date.now().toString(36);
-      (JR.cfg.mreg = JR.cfg.mreg || []).push({ id: id, s: m.s, h: m.h || '', from: d, wd: [1, 2, 3, 4, 5], it: m.it.map(x => ({ f: x.f, g: x.g })) }); m.r = id; jPut(d, jj); jCfgSave(); mregApply(); renderJidlo(); toast('Každý pracovní den se doplní samo (Nastavení → Pravidelná jídla)'); return; }
+      (JR.cfg.mreg = JR.cfg.mreg || []).push({ id: id, s: m.s, h: m.h || '', from: d, wd: [1, 2, 3, 4, 5], it: m.it.filter(x => x.f).map(x => ({ f: x.f, g: x.g })) }); m.r = id; jPut(d, jj); jCfgSave(); mregApply(); renderJidlo(); toast('Každý pracovní den se doplní samo (Nastavení → Pravidelná jídla)'); return; }
     if (b.dataset.rmm != null) { const m = jj.m[i]; if (m && m.r) (jj.mx = jj.mx || []).push(m.r); jj.m.splice(i, 1); } else jj.m[i].it.splice(+b.dataset.rmi, 1);
     jPut(d, jj); renderJidlo(); });
   // váha
@@ -269,13 +312,13 @@ function bindJidlo(d) {
   $('fnew').onclick = () => { UI.fed = '+'; UI.fnew = ''; renderJidlo(); };
   P.querySelectorAll('[data-fed]').forEach(b => b.onclick = () => { UI.fed = b.dataset.fed; renderJidlo(); $('fdb').scrollIntoView({ block: 'start' }); });
   if ($('fsave')) {
-    $('fcancel').onclick = () => { UI.fed = null; renderJidlo(); };
+    $('fcancel').onclick = () => { UI.fed = null; UI.fpre = null; renderJidlo(); };
     $('fsave').onclick = async () => { const o = {}; P.querySelectorAll('[data-ff]').forEach(i => { const k = i.dataset.ff; o[k] = i.type === 'number' ? (i.value === '' ? null : +i.value) : i.value.trim(); });
       if (!o.l || o.k == null) { toast('Vyplň aspoň název a kcal / 100 g'); return; }
       const id = UI.fed === '+' ? foodIdOf(o.l) : UI.fed;
       if (!id) { toast('Neplatný název'); return; }
       if (UI.fed === '+' && JR.food && JR.food[id]) { toast('Jídlo „' + JR.food[id].l + '“ už v databázi je'); return; }
-      if (await foodSave(id, o)) { UI.fed = null; renderJidlo(); } };
+      if (await foodSave(id, o)) { UI.fed = null; UI.fpre = null; renderJidlo(); } };
     if ($('fdel')) $('fdel').onclick = async () => { const id = UI.fed; if (await foodSave(id, null)) { UI.fed = null; renderJidlo(); } };
   }
 }

@@ -7,6 +7,11 @@
 <meta name="apple-mobile-web-app-title" content="Garmin Health">
 <!-- Design systém převzatý z EdgePilot (Tradelog, design 2.0): tokeny v :root, Inter s tabulkovými číslicemi, boční panel na PC,
      spodní lišta na telefonu, KPI dlaždice, štítky. Motiv (břidlice / grafit) se nastaví před vykreslením, ať nebliká. -->
+<script>/* pojistka proti bílé stránce (30.12.2026): chyba skriptu při startu se ukáže na stránce i s řádkem */
+window.__ghErrs = []; window.addEventListener('error', function (e) { try { window.__ghErrs.push(String(e.message || e)); if (window.__GH_BOOTED__) return;
+  var b = document.getElementById('gh-err') || document.body.appendChild(document.createElement('div')); b.id = 'gh-err';
+  b.setAttribute('style', 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#FF7A1A;color:#0B0E14;padding:12px 16px;font:14px/1.4 system-ui,sans-serif');
+  b.textContent = 'Stránka se nenačetla — chyba skriptu: ' + (e.message || e) + (e.lineno ? ' (řádek ' + e.lineno + ')' : '') + '. Pošli tento text Claudovi.'; } catch (x) {} });</script>
 <script>try { if (localStorage.getItem('gh_theme') === 'graphite') document.documentElement.setAttribute('data-theme', 'graphite'); } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'">
@@ -151,6 +156,7 @@ a.lnk:hover,button.lnk:hover{text-decoration:underline;}
 .jd-plus:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}.jd-plus-s{width:30px;height:30px;min-width:30px;font-size:var(--fs-h1);}
 @media (max-width:760px){.jd-plus{width:44px;height:44px;min-width:44px;}.jd-plus-s{width:40px;height:40px;min-width:40px;}}
 .fmeal-h .sp{flex:1;}
+.jd-tools{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2);}
 .jd-tabs{display:flex;border-bottom:1px solid var(--grid);margin-top:var(--sp-3);}
 .jd-tabs button{all:unset;cursor:pointer;flex:1;text-align:center;padding:var(--sp-2) var(--sp-1);font-size:var(--fs-sm);color:var(--text3);border-bottom:2px solid transparent;min-height:28px;}
 .jd-tabs button.on{color:var(--text);border-bottom-color:var(--green);}
